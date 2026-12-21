@@ -1,11 +1,47 @@
 # FixtureLedger
 
-Find the setup work slowing down a pytest suite. A shared database may take 3 seconds once. A 20 ms fixture created 1,000 times costs 20 seconds. FixtureLedger ranks both by cumulative cost, then lets CI catch accidental increases in setup calls.
+[![PyPI](https://img.shields.io/pypi/v/pytest-fixtureledger)](https://pypi.org/project/pytest-fixtureledger/)
+[![Monthly downloads](https://img.shields.io/pypi/dm/pytest-fixtureledger)](https://pypi.org/project/pytest-fixtureledger/)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+[![MIT](https://img.shields.io/badge/license-MIT-teal)](LICENSE)
 
-## Install from GitHub
+**Which fixtures cost the most across your entire pytest run?** Rank setup time by fixture, see how often each one runs, and catch unexpected increases in CI.
 
-    python -m pip install git+https://github.com/OmittedBus39123/pytest-fixtureledger.git
+    python -m pip install -U pytest-fixtureledger
     python -m pytest --fixture-ledger
+
+![Shop demo. Sharing an immutable catalog reduced its setup calls from eight to one.](demo.gif)
+
+## Compare runs offline
+
+In version 0.2 and later, save a snapshot before and after a change. Run the commands from the same directory with the same test selection and worker count.
+
+    python -m pytest --ledger-json before.json
+    # Make a change, then repeat the suite
+    python -m pytest --ledger-json after.json
+    python -m fixtureledger before.json after.json --html report.html --markdown summary.md
+
+Open report.html locally. Pass additional JSON files in chronological order to chart history. Change counts compare the last run with the first. The Markdown summary lists the 15 most expensive current fixtures. Review hints use a 10 ms total threshold and flag repeated work when no single call accounts for 60% of the total. They are prompts for investigation, not proof of a bottleneck.
+
+## Pull request reports
+
+Commit a reviewed fixture-base.json snapshot from main. Add this step after installing the plugin and test dependencies in your existing GitHub Actions pull request job. The report appears in the check summary and needs no write token. Keep the baseline current as tests change.
+
+    - name: Compare fixture setup
+      shell: bash
+      run: |
+        git show "${{ github.event.pull_request.base.sha }}:fixture-base.json" > baseline.json
+        python -m pytest --ledger-json current.json
+        python -m fixtureledger baseline.json current.json --markdown summary.md
+        cat summary.md >> "$GITHUB_STEP_SUMMARY"
+
+Use actions/checkout with fetch-depth set to 0 so the base commit is available. Use a normal pull_request event with read-only contents access. Never run untrusted tests in a privileged publishing job.
+
+## What the numbers mean
+
+In a Windows run of [pluggy 1.6.0](https://github.com/pytest-dev/pluggy/tree/1.6.0/testing), all 124 tests passed. The pm fixture ran 74 times and took 1.02 ms overall. The he_pm fixture ran 14 times and took 1.22 ms. Both totals were small enough to leave alone. These short timings vary between runs.
+
+In the included synthetic shop example, switching only the immutable catalog from function to session scope reduced summed setup from 414 ms to 125 ms in one comparison. The mutable cart still ran eight times. Both runs passed all eight tests. The demo uses artificial delays and does not predict savings in other suites.
 
 ## Try the included demo
 
@@ -42,3 +78,4 @@ Install with python -m pip install -e . pytest-xdist and run python -m pytest te
 ## Motivation
 
 [pytest issue 14852](https://github.com/pytest-dev/pytest/issues/14852) describes shared setup time being charged to the first test. [pytest fixture documentation](https://github.com/pytest-dev/pytest/blob/main/doc/en/how-to/fixtures.rst) explains how scope affects repeated creation. This independent plugin focuses on cumulative costs and setup counts.
+

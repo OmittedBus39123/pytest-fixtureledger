@@ -58,3 +58,19 @@ def test_failed_fixture(suite):
         "import pytest\n@pytest.fixture\ndef broken(): raise ValueError()\n"
         "def test_example(broken): pass\n")
     assert "broken[broken]" in run(suite, "--fixture-ledger", status=1)
+
+def test_report(suite):
+    from fixtureledger import load, render
+    run(suite, "--ledger-json", "report.json")
+    rows = load(suite / "report.json")
+    before = {k: dict(v, calls=1) for k, v in rows.items()}
+    rows["<script>"] = next(iter(rows.values()))
+    html, md = render([("base", before), ("<today>", rows)])
+    assert "+7" in html and "+7" in md
+    assert "<script>" not in html and "&lt;today&gt;" in html
+    assert "immutable" in html
+
+
+def test_empty_report():
+    from fixtureledger import render
+    assert "0.00 ms" in render([("empty", {})])[0]
